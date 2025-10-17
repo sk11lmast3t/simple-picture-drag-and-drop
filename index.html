@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Image Upload — Drag & Drop Demo</title>
+  <style>
+    :root{
+      --bg:#f3f4f6; --card:#ffffff; --accent:#2563eb; --muted:#6b7280; --danger:#dc2626;
+      --radius:14px; font-family:'Poppins', system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0}
+    body{
+      background:linear-gradient(135deg,#e0e7ff 0%, #f9fafb 100%);
+      color:#111827;display:flex;align-items:center;justify-content:center;padding:32px;
+    }
+
+    .wrap{width:100%;max-width:800px}
+    header{text-align:center;margin-bottom:20px}
+    h1{font-size:26px;margin:0;color:#1e3a8a}
+    p.lead{margin:4px 0 0 0;color:var(--muted);font-size:15px}
+
+    /* Drop area */
+    .drop-area{
+      background:var(--card);
+      border:2px dashed #cbd5e1;
+      padding:30px;border-radius:var(--radius);
+      box-shadow:0 6px 16px rgba(0,0,0,0.05);
+      display:grid;grid-template-columns:1fr 300px;gap:20px;align-items:center;
+      transition:transform .2s ease,box-shadow .2s ease,border-color .2s ease;
+    }
+    .drop-area.dragover{
+      transform:translateY(-4px);
+      border-color:var(--accent);
+      box-shadow:0 10px 25px rgba(37,99,235,0.15);
+    }
+
+    .instructions h2{margin:0 0 8px 0;font-size:18px;color:#1f2937}
+    .instructions p{margin:0;color:var(--muted);font-size:14px}
+
+    .controls{display:flex;gap:10px;margin-top:12px}
+    .btn{
+      background:var(--accent);color:#fff;border:none;padding:8px 14px;border-radius:10px;cursor:pointer;font-weight:600;transition:background .2s ease
+    }
+    .btn:hover{background:#1d4ed8}
+    .btn.secondary{background:#e5e7eb;color:#374151}
+
+    /* preview card */
+    .preview-card{background:var(--card);border-radius:12px;padding:12px;border:1px solid #e5e7eb;display:flex;flex-direction:column;align-items:center;box-shadow:0 4px 12px rgba(0,0,0,0.05)}
+    .preview{width:280px;height:200px;border-radius:10px;background:#f3f4f6;display:flex;align-items:center;justify-content:center;overflow:hidden;border:2px dashed #d1d5db}
+    .preview img{max-width:100%;max-height:100%;display:block;border-radius:10px}
+    .meta{width:100%;padding:8px 0;text-align:center;color:var(--muted);font-size:13px}
+
+    .progress-wrap{width:100%;height:12px;background:#f3f4f6;border-radius:999px;overflow:hidden;border:1px solid #e5e7eb}
+    .progress{height:100%;width:0%;background:linear-gradient(90deg,var(--accent), #60a5fa);transition:width .12s linear}
+    .status{display:flex;justify-content:space-between;align-items:center;margin-top:8px;color:#374151}
+
+    .error{color:var(--danger);font-weight:600;margin-top:10px}
+
+    footer{margin-top:20px;color:var(--muted);font-size:13px;text-align:center}
+
+    @media (max-width:760px){
+      .drop-area{grid-template-columns:1fr;}
+      .preview{width:100%;height:220px}
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Image Upload — Drag & Drop</h1>
+      <p class="lead">Drop your image to preview and simulate upload progress.</p>
+    </header>
+
+    <div id="dropArea" class="drop-area" aria-label="File drop area" tabindex="0">
+      <div class="instructions">
+        <h2>Upload your image</h2>
+        <p>Supports JPG, PNG, GIF formats only.</p>
+
+        <div class="controls">
+          <label class="btn" for="fileInput">Choose file</label>
+          <input id="fileInput" type="file" accept="image/png, image/jpeg, image/gif" style="display:none">
+          <button id="clearBtn" class="btn secondary">Clear</button>
+        </div>
+
+        <div id="error" class="error" role="alert" aria-live="polite" style="display:none"></div>
+      </div>
+
+      <div class="preview-card">
+        <div class="preview" id="previewBox" aria-live="polite">
+          <div id="placeholder">
+            <svg xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+              <circle cx="8.5" cy="8.5" r="1.5"></circle>
+              <polyline points="21 15 16 10 5 21"></polyline>
+            </svg>
+          </div>
+        </div>
+
+        <div class="meta" id="fileMeta">No file selected</div>
+
+        <div style="width:90%;margin-top:8px">
+          <div class="progress-wrap">
+            <div id="progressBar" class="progress" style="width:0%"></div>
+          </div>
+          <div class="status"><small id="percent">0%</small><small id="statusText">Idle</small></div>
+        </div>
+
+      </div>
+    </div>
+
+    
+  </div>
+
+<script>
+const ALLOWED = ['image/png','image/jpeg','image/gif'];
+const dropArea = document.getElementById('dropArea');
+const fileInput = document.getElementById('fileInput');
+const previewBox = document.getElementById('previewBox');
+const errorBox = document.getElementById('error');
+const fileMeta = document.getElementById('fileMeta');
+const progressBar = document.getElementById('progressBar');
+const percentLabel = document.getElementById('percent');
+const statusText = document.getElementById('statusText');
+const clearBtn = document.getElementById('clearBtn');
+
+let uploadTimer = null;
+let uploadInterval = null;
+let currentFile = null;
+
+function showError(msg){ errorBox.textContent = msg; errorBox.style.display = 'block'; }
+function clearError(){ errorBox.style.display = 'none'; errorBox.textContent = ''; }
+
+function resetPreview(){
+  previewBox.innerHTML = `<div id="placeholder">\n<svg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 24 24' fill='none' stroke='#9ca3af' stroke-width='1' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='3' width='18' height='18' rx='2'></rect><circle cx='8.5' cy='8.5' r='1.5'></circle><polyline points='21 15 16 10 5 21'></polyline></svg>\n</div>`;
+  fileMeta.textContent = 'No file selected';
+  progressBar.style.width = '0%'; percentLabel.textContent = '0%'; statusText.textContent = 'Idle';
+  currentFile = null;
+  clearError();
+}
+
+function validateFile(file){
+  if(!file) return false;
+  if(!ALLOWED.includes(file.type)){
+    showError('Invalid file type. Please upload JPG, PNG or GIF.');
+    return false;
+  }
+  return true;
+}
+
+function showPreview(file){
+  const reader = new FileReader();
+  reader.onload = (e)=>{
+    previewBox.innerHTML = '';
+    const img = document.createElement('img');
+    img.src = e.target.result;
+    img.alt = file.name;
+    previewBox.appendChild(img);
+  };
+  reader.readAsDataURL(file);
+}
+
+function simulateUpload(){
+  if(uploadInterval) clearInterval(uploadInterval);
+  let progress = 0;
+  statusText.textContent = 'Uploading...';
+  percentLabel.textContent = '0%';
+  progressBar.style.width = '0%';
+
+  uploadInterval = setInterval(()=>{
+    progress += Math.max(2, Math.floor(Math.random()*8));
+    if(progress >= 100){
+      progress = 100;
+      clearInterval(uploadInterval);
+      statusText.textContent = 'Completed';
+      percentLabel.textContent = '100%';
+      progressBar.style.width = '100%';
+      uploadTimer = setTimeout(()=>{ statusText.textContent = 'Idle'; }, 1000);
+      return;
+    }
+    progressBar.style.width = progress + '%';
+    percentLabel.textContent = progress + '%';
+  }, 120);
+}
+
+function handleFile(file){
+  clearError();
+  if(!validateFile(file)) return;
+  currentFile = file;
+  fileMeta.textContent = `${file.name} • ${Math.round(file.size/1024)} KB`;
+  showPreview(file);
+  simulateUpload();
+}
+
+['dragenter','dragover'].forEach(evt => {
+  dropArea.addEventListener(evt, (e)=>{ e.preventDefault(); e.stopPropagation(); dropArea.classList.add('dragover'); });
+});
+
+['dragleave','drop'].forEach(evt => {
+  dropArea.addEventListener(evt, (e)=>{ e.preventDefault(); e.stopPropagation(); dropArea.classList.remove('dragover'); });
+});
+
+dropArea.addEventListener('drop', (e)=>{
+  const dt = e.dataTransfer;
+  if(!dt || !dt.files) return;
+  const file = dt.files[0];
+  if(!file) return;
+  handleFile(file);
+});
+
+dropArea.addEventListener('keydown', (e)=>{
+  if(e.key === 'Enter' || e.key === ' '){ fileInput.click(); }
+});
+
+fileInput.addEventListener('change', (e)=>{
+  const file = e.target.files[0];
+  if(!file) return;
+  handleFile(file);
+});
+
+clearBtn.addEventListener('click', (e)=>{
+  e.preventDefault();
+  if(uploadInterval) clearInterval(uploadInterval);
+  if(uploadTimer) clearTimeout(uploadTimer);
+  fileInput.value = '';
+  resetPreview();
+});
+
+resetPreview();
+</script>
+</body>
+</html>
